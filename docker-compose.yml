@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  backend:
+    build: ./backend
+    container_name: cricket-cards-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///./cricket_cards.db
+      - DEBUG=false
+    volumes:
+      - ./backend/cricket_cards.db:/app/cricket_cards.db
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  frontend:
+    build: ./frontend
+    container_name: cricket-cards-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+# Future: Add Redis for caching and session storage
+#  redis:
+#    image: redis:alpine
+#    container_name: cricket-cards-redis
+#    ports:
+#      - "6379:6379"
+#    restart: unless-stopped

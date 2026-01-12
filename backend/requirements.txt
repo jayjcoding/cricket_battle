@@ -1,0 +1,16 @@
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+sqlalchemy>=2.0.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+python-dotenv>=1.0.0
+
+# Auth dependencies
+python-jose[cryptography]>=3.3.0   # JWT token creation/verification
+passlib[bcrypt]>=1.7.4             # Password hashing with bcrypt
+python-multipart>=0.0.6            # Form data parsing (for OAuth2)
+email-validator>=2.0.0             # Email format validation
+
+# Future dependencies (uncomment when needed)
+# redis>=5.0.0
+# websockets>=12.0
