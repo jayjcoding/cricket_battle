@@ -4,6 +4,8 @@ WebSocket API for multiplayer games.
 This handles real-time communication between players.
 """
 import json
+import asyncio
+from typing import Dict
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
 from sqlalchemy.orm import Session
 
@@ -13,6 +15,9 @@ from app.services.cricketer_service import CricketerService
 from app.schemas.cricketer import CricketerResponse
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
+
+# Timer storage: room_code -> {"selection": Task, "turn": Task}
+room_timers: Dict[str, Dict[str, asyncio.Task]] = {}
 
 
 async def send_json(websocket: WebSocket, data: dict):
@@ -26,7 +31,7 @@ async def send_error(websocket: WebSocket, message: str):
 
 
 def get_hidden_card_info(card: CricketerResponse) -> dict:
-    """Get card info with hidden stats (for opponent's card)."""
+    """Get card info with hidden stats (for opponent's card when NOT your turn)."""
     return {
         "id": card.id,
         "name": card.name,
@@ -35,6 +40,33 @@ def get_hidden_card_info(card: CricketerResponse) -> dict:
         "ipl_team": card.ipl_team,
         "rarity": card.rarity
     }
+
+
+def get_fully_hidden_card() -> dict:
+    """Get fully hidden card info (for opponent's card when it IS your turn)."""
+    return {
+        "id": "hidden",
+        "name": "???",
+        "country": "???",
+        "role": "???",
+        "ipl_team": "???",
+        "rarity": "common"
+    }
+
+
+def cancel_room_timer(room_code: str, timer_type: str):
+    """Cancel a specific timer for a room."""
+    if room_code in room_timers and timer_type in room_timers[room_code]:
+        room_timers[room_code][timer_type].cancel()
+        del room_timers[room_code][timer_type]
+
+
+def cancel_all_room_timers(room_code: str):
+    """Cancel all timers for a room."""
+    if room_code in room_timers:
+        for timer in room_timers[room_code].values():
+            timer.cancel()
+        del room_timers[room_code]
 
 
 @router.websocket("/multiplayer")
@@ -147,6 +179,40 @@ async def multiplayer_websocket(websocket: WebSocket):
                             })
                     finally:
                         db.close()
+                    
+                    # Start 60-second selection timer
+                    async def selection_timeout(rc: str):
+                        try:
+                            await asyncio.sleep(60)
+                            r = multiplayer_service.rooms.get(rc)
+                            if not r or r.phase != GamePhase.SELECTING_CARDS:
+                                return
+                            # Auto-select for players who haven't selected
+                            for p in [r.player1, r.player2]:
+                                if p and not p.cards_selected:
+                                    multiplayer_service.auto_select_cards(p.player_id)
+                                    await send_json(p.websocket, {
+                                        "type": "auto_selected",
+                                        "message": "Time's up! Cards auto-selected."
+                                    })
+                            # Start game if both ready
+                            if r.both_players_selected_cards():
+                                multiplayer_service.start_game(r)
+                                for p in [r.player1, r.player2]:
+                                    if p:
+                                        await send_json(p.websocket, {
+                                            "type": "both_players_ready",
+                                            "message": "Game starting..."
+                                        })
+                                await send_round_start(r)
+                        except asyncio.CancelledError:
+                            pass
+                    
+                    if room_code not in room_timers:
+                        room_timers[room_code] = {}
+                    room_timers[room_code]["selection"] = asyncio.create_task(
+                        selection_timeout(room_code)
+                    )
                 
                 continue
             
@@ -160,8 +226,8 @@ async def multiplayer_websocket(websocket: WebSocket):
                 
                 card_ids = message.get("selected_card_ids", [])
                 
-                if len(card_ids) != 11:
-                    await send_error(websocket, "Must select exactly 11 cards")
+                if len(card_ids) != 12:
+                    await send_error(websocket, "Must select exactly 12 cards")
                     continue
                 
                 success = multiplayer_service.select_cards(player_id, card_ids)
@@ -180,6 +246,9 @@ async def multiplayer_websocket(websocket: WebSocket):
                 if room:
                     # Check if both players have selected
                     if room.both_players_selected_cards():
+                        # Cancel selection timer
+                        cancel_room_timer(room.room_code, "selection")
+                        
                         # Start the game
                         multiplayer_service.start_game(room)
                         
@@ -234,6 +303,9 @@ async def multiplayer_websocket(websocket: WebSocket):
                     await send_error(websocket, f"Invalid stat. Choose from: {valid_stats}")
                     continue
                 
+                # Cancel turn timer
+                cancel_room_timer(room.room_code, "turn")
+                
                 # Play the round
                 result = multiplayer_service.play_round(room, stat)
                 
@@ -243,6 +315,44 @@ async def multiplayer_websocket(websocket: WebSocket):
                 
                 # Send results to both players
                 await send_round_results(room, result, player_id)
+                
+                continue
+            
+            # =================================================================
+            # READY FOR NEXT ROUND (CONTINUE)
+            # =================================================================
+            if msg_type == "ready_for_next_round":
+                if not player_id:
+                    await send_error(websocket, "Not in a room")
+                    continue
+                
+                room = multiplayer_service.get_room_for_player(player_id)
+                if not room:
+                    continue
+                
+                player = room.get_player(player_id)
+                if player:
+                    player.ready_for_next_round = True
+                    
+                    # Check if both players are ready
+                    p1_ready = room.player1.ready_for_next_round if room.player1 else False
+                    p2_ready = room.player2.ready_for_next_round if room.player2 else False
+                    
+                    if p1_ready and p2_ready:
+                        # Reset ready flags
+                        if room.player1: room.player1.ready_for_next_round = False
+                        if room.player2: room.player2.ready_for_next_round = False
+                        
+                        # Start next round
+                        await send_round_start(room)
+                    else:
+                        # Notify the other player that this player is waiting
+                        opponent = room.get_opponent(player_id)
+                        if opponent:
+                            await send_json(opponent.websocket, {
+                                "type": "waiting_for_continue",
+                                "message": "Opponent is ready! Waiting for you..."
+                            })
                 
                 continue
             
@@ -267,6 +377,9 @@ async def multiplayer_websocket(websocket: WebSocket):
                 except:
                     pass
             
+            # Cancel all timers for this room
+            cancel_all_room_timers(room.room_code)
+            
             # Clean up room
             multiplayer_service.cleanup_room(room.room_code)
 
@@ -278,14 +391,19 @@ async def send_round_start(room):
     if not p1_card or not p2_card or not room.player1 or not room.player2:
         return
     
+    p1_is_active = room.current_turn_player_id == room.player1.player_id
+    p2_is_active = room.current_turn_player_id == room.player2.player_id
+    
     # Send to player 1
+    # If P1 is active (choosing), hide opponent card completely
+    # If P1 is waiting, show opponent card info (but still hide stats)
     await send_json(room.player1.websocket, {
         "type": "round_start",
         "round_number": room.current_round,
         "total_rounds": room.total_rounds,
         "your_card": p1_card.model_dump(),
-        "opponent_card_hidden": get_hidden_card_info(p2_card),
-        "your_turn": room.current_turn_player_id == room.player1.player_id,
+        "opponent_card_hidden": get_fully_hidden_card() if p1_is_active else get_hidden_card_info(p2_card),
+        "your_turn": p1_is_active,
         "your_score": room.player1.score,
         "opponent_score": room.player2.score
     })
@@ -296,11 +414,39 @@ async def send_round_start(room):
         "round_number": room.current_round,
         "total_rounds": room.total_rounds,
         "your_card": p2_card.model_dump(),
-        "opponent_card_hidden": get_hidden_card_info(p1_card),
-        "your_turn": room.current_turn_player_id == room.player2.player_id,
+        "opponent_card_hidden": get_fully_hidden_card() if p2_is_active else get_hidden_card_info(p1_card),
+        "your_turn": p2_is_active,
         "your_score": room.player2.score,
         "opponent_score": room.player1.score
     })
+    
+    # Start 20-second turn timer
+    async def turn_timeout(room_code: str, round_num: int):
+        try:
+            await asyncio.sleep(20)
+            r = multiplayer_service.rooms.get(room_code)
+            if not r or r.phase != GamePhase.PLAYING or r.current_round != round_num:
+                return
+            # Auto-play turn
+            result = multiplayer_service.auto_play_turn(r)
+            if "error" not in result:
+                # Notify about auto-play
+                for p in [r.player1, r.player2]:
+                    if p:
+                        await send_json(p.websocket, {
+                            "type": "auto_played",
+                            "message": "Time's up! Stat auto-selected."
+                        })
+                await send_round_results(r, result, "auto")
+        except asyncio.CancelledError:
+            pass
+    
+    if room.room_code not in room_timers:
+        room_timers[room.room_code] = {}
+    cancel_room_timer(room.room_code, "turn")
+    room_timers[room.room_code]["turn"] = asyncio.create_task(
+        turn_timeout(room.room_code, room.current_round)
+    )
 
 
 async def send_round_results(room, result: dict, stat_picker_id: str):
@@ -377,8 +523,9 @@ async def send_round_results(room, result: dict, stat_picker_id: str):
         # Clean up the room
         multiplayer_service.cleanup_room(room.room_code)
     else:
-        # Send next round start
-        await send_round_start(room)
+        # Do not automatically start next round
+        # Wait for players to click "Continue"
+        pass
 
 
 def get_result_message(stat: str, winner: str, your_value, opponent_value) -> str:

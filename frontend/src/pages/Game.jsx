@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { gameApi } from '../api';
+import { gameApi, analyticsApi } from '../api';
 import './Game.css';
 
 // Stat display names - economy is special (lower is better, null = never bowled)
@@ -29,6 +29,7 @@ function Game() {
     const [playerCard, setPlayerCard] = useState(null);
     const [cpuCard, setCpuCard] = useState(null);
     const [cpuRevealed, setCpuRevealed] = useState(false);
+    const [roundsPlayed, setRoundsPlayed] = useState(0);
 
     // UI state
     const [loading, setLoading] = useState(true);
@@ -43,9 +44,10 @@ function Game() {
         startGame();
     }, []);
 
-    // End game and save core when game over
+    // End game and log analytics when game over
     useEffect(() => {
         if (isGameOver && gameId) {
+            // End the game on backend
             gameApi.endGame(gameId)
                 .then(data => {
                     console.log('Game ended successfully. Final score:', data.final_score);
@@ -53,14 +55,24 @@ function Game() {
                 .catch(error => {
                     console.error('Failed to end game:', error);
                 });
+
+            // Log to analytics (fire and forget)
+            analyticsApi.logGame({
+                game_mode: 'single',
+                outcome: score > 2 ? 'win' : 'loss',  // Win if score > 2 (best of 5)
+                player_score: score,
+                opponent_score: roundsPlayed - score,
+                rounds_played: roundsPlayed
+            });
         }
-    }, [isGameOver, gameId]);
+    }, [isGameOver, gameId, score, roundsPlayed]);
 
     const startGame = async () => {
         try {
             setLoading(true);
             setIsGameOver(false);
             setScore(0);
+            setRoundsPlayed(0);
             setResult(null);
             setSelectedStat(null);
             setCpuRevealed(false);
@@ -93,6 +105,7 @@ function Game() {
             setCpuRevealed(true);
             setResult(data.result);
             setScore(data.new_score);
+            setRoundsPlayed(prev => prev + 1);  // Track rounds for analytics
             setMessage(data.message);
 
             if (data.is_game_over) {
@@ -227,17 +240,27 @@ function Game() {
                         >
                             <div className="card-header cpu">
                                 <div className="card-label">CPU Card</div>
-                                {cpuRevealed && (
-                                    <div className="card-rarity" style={{ color: RARITY_COLORS[cpuCard.rarity] }}>
-                                        {cpuCard.rarity.toUpperCase()}
-                                    </div>
+                                {cpuRevealed ? (
+                                    <>
+                                        <div className="card-rarity" style={{ color: RARITY_COLORS[cpuCard.rarity] }}>
+                                            {cpuCard.rarity.toUpperCase()}
+                                        </div>
+                                        <h2 className="card-name">{cpuCard.name}</h2>
+                                        <div className="card-info">
+                                            <span>{cpuCard.country}</span>
+                                            <span className="card-team">{cpuCard.ipl_team}</span>
+                                            <span className="card-role">{cpuCard.role}</span>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <>
+                                        <div className="mystery-icon">❓</div>
+                                        <h2 className="card-name mystery-name">???</h2>
+                                        <div className="card-info">
+                                            <span className="mystery-text">Hidden</span>
+                                        </div>
+                                    </>
                                 )}
-                                <h2 className="card-name">{cpuCard.name}</h2>
-                                <div className="card-info">
-                                    <span>{cpuCard.country}</span>
-                                    <span className="card-team">{cpuCard.ipl_team}</span>
-                                    <span className="card-role">{cpuCard.role}</span>
-                                </div>
                             </div>
                             <div className="stats-grid">
                                 {Object.entries(STAT_CONFIG).map(([stat, config]) => (

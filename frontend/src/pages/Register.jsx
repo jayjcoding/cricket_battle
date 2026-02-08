@@ -1,62 +1,69 @@
 /**
- * Register Page - Create a new user account.
+ * Register Page - Clerk Authentication
  * 
  * Features:
- * - Email, password, and display name inputs
- * - Password confirmation
- * - Error handling
+ * - Clerk SignUp component for registration
+ * - Automatic redirect after signup
  * - Link to login page
  */
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { SignUp, useUser, useAuth } from '@clerk/clerk-react';
 import './Auth.css';
 
 function Register() {
     const navigate = useNavigate();
-    const { register, isAuthenticated } = useAuth();
-
-    // Form state
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
-    const [displayName, setDisplayName] = useState('');
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
+    const { isSignedIn, isLoaded } = useUser();
+    const { getToken } = useAuth();
 
     // Redirect if already logged in
-    if (isAuthenticated) {
-        navigate('/');
-        return null;
-    }
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setError('');
-
-        // Validate passwords match
-        if (password !== confirmPassword) {
-            setError('Passwords do not match');
-            return;
+    useEffect(() => {
+        if (isLoaded && isSignedIn) {
+            // Sync with backend
+            syncWithBackend();
         }
+    }, [isSignedIn, isLoaded]);
 
-        // Validate password length
-        if (password.length < 6) {
-            setError('Password must be at least 6 characters');
-            return;
-        }
-
-        setLoading(true);
-
+    const syncWithBackend = async () => {
         try {
-            await register(email, password, displayName || null);
-            navigate('/');  // Redirect to home after registration
-        } catch (err) {
-            setError(err.message || 'Registration failed. Please try again.');
-        } finally {
-            setLoading(false);
+            const token = await getToken();
+            if (token) {
+                // Call our backend to sync user
+                const response = await fetch('http://localhost:8000/api/v1/auth/clerk', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    // Store our JWT for API calls
+                    localStorage.setItem('token', data.access_token);
+                    localStorage.setItem('user', JSON.stringify(data.user));
+                    navigate('/');
+                }
+            }
+        } catch (error) {
+            console.error('Backend sync error:', error);
+            // Still redirect, Clerk auth is valid
+            navigate('/');
         }
     };
+
+    if (!isLoaded) {
+        return (
+            <div className="auth-page">
+                <div className="auth-container">
+                    <div className="auth-header">
+                        <div className="auth-logo">🏏 Cricket Cards</div>
+                        <p className="auth-subtitle">Loading...</p>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="auth-page">
@@ -70,97 +77,36 @@ function Register() {
                     <p className="auth-subtitle">Join the game and climb the leaderboard!</p>
                 </div>
 
-                {/* Error message */}
-                {error && (
-                    <div className="auth-error">
-                        <span className="error-icon">⚠️</span>
-                        {error}
-                    </div>
-                )}
-
-                {/* Register form */}
-                <form className="auth-form" onSubmit={handleSubmit}>
-                    <div className="form-group">
-                        <label htmlFor="displayName">Display Name</label>
-                        <input
-                            type="text"
-                            id="displayName"
-                            value={displayName}
-                            onChange={(e) => setDisplayName(e.target.value)}
-                            placeholder="CricketFan123"
-                            maxLength={50}
-                        />
-                        <span className="form-hint">
-                            This will be shown on the leaderboard (optional)
-                        </span>
-                    </div>
-
-                    <div className="form-group">
-                        <label htmlFor="email">Email *</label>
-                        <input
-                            type="email"
-                            id="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="your@email.com"
-                            required
-                            autoComplete="email"
-                        />
-                    </div>
-
-                    <div className="form-group">
-                        <label htmlFor="password">Password *</label>
-                        <input
-                            type="password"
-                            id="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="••••••••"
-                            required
-                            autoComplete="new-password"
-                            minLength={6}
-                        />
-                        <span className="form-hint">At least 6 characters</span>
-                    </div>
-
-                    <div className="form-group">
-                        <label htmlFor="confirmPassword">Confirm Password *</label>
-                        <input
-                            type="password"
-                            id="confirmPassword"
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            placeholder="••••••••"
-                            required
-                            autoComplete="new-password"
-                            minLength={6}
-                        />
-                    </div>
-
-                    <button
-                        type="submit"
-                        className="auth-btn"
-                        disabled={loading}
-                    >
-                        {loading ? (
-                            <>
-                                <span className="spinner-small"></span>
-                                Creating account...
-                            </>
-                        ) : (
-                            'Create Account'
-                        )}
-                    </button>
-                </form>
-
-                {/* Login link */}
-                <div className="auth-footer">
-                    <p>
-                        Already have an account?{' '}
-                        <Link to="/login" className="auth-link">
-                            Login here
-                        </Link>
-                    </p>
+                {/* Clerk SignUp Component */}
+                <div className="clerk-container">
+                    <SignUp
+                        routing="hash"
+                        signInUrl="/login"
+                        afterSignUpUrl="/"
+                        appearance={{
+                            elements: {
+                                rootBox: 'clerk-root',
+                                card: 'clerk-card',
+                                headerTitle: 'clerk-title',
+                                headerSubtitle: 'clerk-subtitle',
+                                formButtonPrimary: 'clerk-btn',
+                                formFieldInput: 'clerk-input',
+                                footerActionLink: 'clerk-link',
+                                dividerLine: 'clerk-divider',
+                                dividerText: 'clerk-divider-text',
+                                socialButtonsBlockButton: 'clerk-social-btn',
+                            },
+                            variables: {
+                                colorPrimary: '#22c55e',
+                                colorBackground: 'transparent',
+                                colorText: '#ffffff',
+                                colorTextSecondary: 'rgba(255, 255, 255, 0.7)',
+                                colorInputBackground: 'rgba(255, 255, 255, 0.1)',
+                                colorInputText: '#ffffff',
+                                borderRadius: '12px',
+                            }
+                        }}
+                    />
                 </div>
             </div>
         </div>

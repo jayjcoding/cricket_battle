@@ -32,10 +32,11 @@ class Player:
     name: str
     websocket: WebSocket
     dealt_cards: List[CricketerResponse] = field(default_factory=list)  # 15 cards
-    selected_cards: List[CricketerResponse] = field(default_factory=list)  # 11 chosen
+    selected_cards: List[CricketerResponse] = field(default_factory=list)  # 12 chosen
     cards_selected: bool = False
     current_card_index: int = 0
     score: int = 0
+    ready_for_next_round: bool = False
 
 
 @dataclass 
@@ -46,7 +47,7 @@ class GameRoom:
     player1: Optional[Player] = None
     player2: Optional[Player] = None
     current_round: int = 0
-    total_rounds: int = 11
+    total_rounds: int = 12
     current_turn_player_id: Optional[str] = None  # Who picks the stat this round
     
     def get_opponent(self, player_id: str) -> Optional[Player]:
@@ -70,7 +71,7 @@ class GameRoom:
         return self.player1 is not None and self.player2 is not None
     
     def both_players_selected_cards(self) -> bool:
-        """Check if both players have selected their 11 cards."""
+        """Check if both players have selected their 12 cards."""
         return (
             self.player1 is not None and self.player1.cards_selected and
             self.player2 is not None and self.player2.cards_selected
@@ -195,7 +196,7 @@ class MultiplayerGameService:
     
     def select_cards(self, player_id: str, card_ids: List[int]) -> bool:
         """
-        Player selects 11 cards from their 15.
+        Player selects 12 cards from their 15.
         
         Returns:
             True if selection valid, False otherwise
@@ -208,7 +209,7 @@ class MultiplayerGameService:
         if not player:
             return False
         
-        if len(card_ids) != 11:
+        if len(card_ids) != 12:
             return False
         
         # Validate all selected cards are in player's dealt cards
@@ -224,6 +225,34 @@ class MultiplayerGameService:
         player.cards_selected = True
         
         return True
+    
+    def auto_select_cards(self, player_id: str) -> bool:
+        """
+        Automatically select first 12 cards for a player (timeout).
+        """
+        room = self.get_room_for_player(player_id)
+        if not room:
+            return False
+        
+        player = room.get_player(player_id)
+        if not player or player.cards_selected:
+            return False
+        
+        # Select first 12 cards
+        player.selected_cards = player.dealt_cards[:12]
+        player.cards_selected = True
+        return True
+    
+    def auto_play_turn(self, room: GameRoom) -> dict:
+        """
+        Automatically play a turn with a random stat (timeout).
+        """
+        if room.phase != GamePhase.PLAYING:
+            return {"error": "Game not in progress"}
+        
+        stats = ["matches", "runs", "batting_avg", "strike_rate", "wickets", "economy"]
+        random_stat = random.choice(stats)
+        return self.play_round(room, random_stat)
     
     def start_game(self, room: GameRoom) -> None:
         """Start the game after both players have selected cards."""

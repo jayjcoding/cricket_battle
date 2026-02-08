@@ -238,4 +238,47 @@ export const cricketerApi = {
     },
 };
 
+
+// =============================================================================
+// ANALYTICS API
+// =============================================================================
+
+export const analyticsApi = {
+    /**
+     * Log a completed game session for analytics
+     * @param {object} sessionData - { game_mode, outcome, player_score, opponent_score, rounds_played }
+     * @returns {Promise} Logged session
+     */
+    logGame: async (sessionData) => {
+        try {
+            const response = await api.post('/analytics/log', sessionData);
+            return response.data;
+        } catch (error) {
+            // Don't fail the game if analytics fails
+            console.warn('Analytics logging failed:', error);
+            return null;
+        }
+    },
+
+    /**
+     * Get analytics summary
+     * @returns {Promise} Analytics data
+     */
+    getSummary: async () => {
+        const response = await api.get('/analytics/summary');
+        return response.data;
+    },
+
+    /**
+     * Get daily statistics
+     * @param {number} days - Number of days to look back
+     * @returns {Promise} Daily stats array
+     */
+    getDaily: async (days = 7) => {
+        const response = await api.get(`/analytics/daily?days=${days}`);
+        return response.data;
+    },
+};
+
 export default api;
+

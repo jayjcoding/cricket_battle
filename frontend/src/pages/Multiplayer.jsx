@@ -4,8 +4,8 @@
  * Flow:
  * 1. Create or join a room
  * 2. Wait for opponent
- * 3. Select 11 cards from 15 dealt
- * 4. Play 11 rounds, alternating who picks the stat
+ * 3. Select 12 cards from 15 dealt
+ * 4. Play 12 rounds, alternating who picks the stat
  * 5. Winner is who wins more rounds
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -55,10 +55,11 @@ function Multiplayer() {
     // Card selection state
     const [dealtCards, setDealtCards] = useState([]);
     const [selectedCardIds, setSelectedCardIds] = useState(new Set());
+    const [cardsSubmitted, setCardsSubmitted] = useState(false);
 
     // Game state
     const [roundNumber, setRoundNumber] = useState(0);
-    const [totalRounds, setTotalRounds] = useState(11);
+    const [totalRounds, setTotalRounds] = useState(12);
     const [myCard, setMyCard] = useState(null);
     const [opponentCard, setOpponentCard] = useState(null);
     const [myTurn, setMyTurn] = useState(false);
@@ -67,6 +68,13 @@ function Multiplayer() {
     const [roundResult, setRoundResult] = useState(null);
     const [gameResult, setGameResult] = useState(null);
     const [message, setMessage] = useState('');
+    const [showingResult, setShowingResult] = useState(false);
+    const [waitingForOpponentContinue, setWaitingForOpponentContinue] = useState(false);
+
+    // Timer state
+    const [timerSeconds, setTimerSeconds] = useState(0);
+    const [timerMax, setTimerMax] = useState(0);
+    const timerIntervalRef = useRef(null);
 
     // Initialize player name
     useEffect(() => {
@@ -131,11 +139,14 @@ function Multiplayer() {
             case 'cards_dealt':
                 setDealtCards(data.cards);
                 setPhase(PHASE.SELECTING);
-                setMessage('Select 11 cards from your 15 to play with');
+                setMessage('Select 12 cards from your 15 to play with (60 seconds)');
+                // Start 60-second selection timer
+                startTimer(60);
                 break;
 
             case 'cards_selected':
                 setMessage('Cards selected! Waiting for opponent...');
+                stopTimer();
                 break;
 
             case 'waiting_for_opponent':
@@ -156,7 +167,15 @@ function Multiplayer() {
                 setMyScore(data.your_score);
                 setOpponentScore(data.opponent_score);
                 setRoundResult(null);
-                setMessage(data.your_turn ? 'Your turn! Select a stat' : "Opponent's turn...");
+                setShowingResult(false);
+                setWaitingForOpponentContinue(false);
+                setMessage(data.your_turn ? 'Your turn! Select a stat (20s)' : "Opponent's turn...");
+                // Start 20-second turn timer if it's your turn
+                if (data.your_turn) {
+                    startTimer(20);
+                } else {
+                    stopTimer();
+                }
                 break;
 
             case 'round_result':
@@ -165,12 +184,22 @@ function Multiplayer() {
                 setMyScore(data.your_score);
                 setOpponentScore(data.opponent_score);
                 setMessage(data.message);
+                setShowingResult(true);
+                setWaitingForOpponentContinue(false);
+                stopTimer();
+                break;
+
+            case 'waiting_for_continue':
+                // Don't set waitingForOpponentContinue here - that's only set when WE click continue
+                // Just update message to let them know opponent is ready
+                setMessage('Opponent is ready! Click Continue when ready.');
                 break;
 
             case 'game_over':
                 setPhase(PHASE.GAME_OVER);
                 setGameResult(data);
                 setMessage(data.message);
+                stopTimer();
                 break;
 
             case 'player_disconnected':
@@ -180,6 +209,14 @@ function Multiplayer() {
 
             case 'error':
                 setError(data.message);
+                break;
+
+            case 'auto_selected':
+                setMessage(data.message);
+                break;
+
+            case 'auto_played':
+                setMessage(data.message);
                 break;
 
             case 'pong':
@@ -196,6 +233,31 @@ function Multiplayer() {
         if (wsRef.current?.readyState === WebSocket.OPEN) {
             wsRef.current.send(JSON.stringify(data));
         }
+    };
+
+    // Timer helpers
+    const startTimer = (seconds) => {
+        stopTimer();
+        setTimerMax(seconds);
+        setTimerSeconds(seconds);
+        timerIntervalRef.current = setInterval(() => {
+            setTimerSeconds(prev => {
+                if (prev <= 1) {
+                    stopTimer();
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+    };
+
+    const stopTimer = () => {
+        if (timerIntervalRef.current) {
+            clearInterval(timerIntervalRef.current);
+            timerIntervalRef.current = null;
+        }
+        setTimerSeconds(0);
+        setTimerMax(0);
     };
 
     // Create room
@@ -224,7 +286,7 @@ function Multiplayer() {
             const newSet = new Set(prev);
             if (newSet.has(cardId)) {
                 newSet.delete(cardId);
-            } else if (newSet.size < 11) {
+            } else if (newSet.size < 12) {
                 newSet.add(cardId);
             }
             return newSet;
@@ -233,17 +295,25 @@ function Multiplayer() {
 
     // Confirm card selection
     const confirmSelection = () => {
-        if (selectedCardIds.size !== 11) {
-            setError('Please select exactly 11 cards');
+        if (selectedCardIds.size !== 12) {
+            setError('Please select exactly 12 cards');
             return;
         }
         send({ type: 'select_cards', selected_card_ids: Array.from(selectedCardIds) });
+        setCardsSubmitted(true);
     };
 
     // Select a stat
     const selectStat = (stat) => {
         if (!myTurn || roundResult) return;
         send({ type: 'select_stat', stat });
+    };
+
+    // Continue to next round
+    const continueToNextRound = () => {
+        send({ type: 'ready_for_next_round' });
+        setWaitingForOpponentContinue(true);
+        setMessage('Waiting for opponent...');
     };
 
     // Format stat value
@@ -273,6 +343,7 @@ function Multiplayer() {
         setRoundResult(null);
         setGameResult(null);
         setError('');
+        setCardsSubmitted(false);
     };
 
     // Cleanup on unmount
@@ -280,6 +351,9 @@ function Multiplayer() {
         return () => {
             if (wsRef.current) {
                 wsRef.current.close();
+            }
+            if (timerIntervalRef.current) {
+                clearInterval(timerIntervalRef.current);
             }
         };
     }, []);
@@ -395,9 +469,21 @@ function Multiplayer() {
                 <div className="mp-selecting">
                     <h2>Select Your Team</h2>
                     <p className="selection-info">
-                        Choose <strong>11 cards</strong> from your 15 to play with
-                        <span className="selection-count">({selectedCardIds.size}/11 selected)</span>
+                        Choose <strong>12 cards</strong> from your 15 to play with
+                        <span className="selection-count">({selectedCardIds.size}/12 selected)</span>
                     </p>
+
+                    {/* Selection Timer */}
+                    {timerMax > 0 && (
+                        <div className="timer-container">
+                            <span className="timer-label">Time Remaining</span>
+                            <span className="timer-text">{timerSeconds}s</span>
+                            <div
+                                className={`timer-fill ${timerSeconds <= 10 ? 'danger' : timerSeconds <= 20 ? 'warning' : ''}`}
+                                style={{ width: `${(timerSeconds / timerMax) * 100}%` }}
+                            />
+                        </div>
+                    )}
 
                     <div className="mp-cards-grid">
                         {dealtCards.map(card => (
@@ -422,10 +508,21 @@ function Multiplayer() {
                     <button
                         className="btn btn-primary btn-large"
                         onClick={confirmSelection}
-                        disabled={selectedCardIds.size !== 11}
+                        disabled={selectedCardIds.size !== 12}
                     >
-                        Confirm Selection ({selectedCardIds.size}/11)
+                        Confirm Selection ({selectedCardIds.size}/12)
                     </button>
+
+                    {/* Waiting Overlay */}
+                    {cardsSubmitted && (
+                        <div className="mp-overlay">
+                            <div className="mp-waiting-box">
+                                <div className="mp-waiting-spinner"></div>
+                                <h3>Waiting for Opponent...</h3>
+                                <p>They are choosing their team</p>
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -435,6 +532,18 @@ function Multiplayer() {
                     <div className="round-info">
                         Round {roundNumber} of {totalRounds}
                     </div>
+
+                    {/* Turn Timer - only show if it's your turn and timer is active */}
+                    {myTurn && !showingResult && timerMax > 0 && (
+                        <div className="timer-container">
+                            <span className="timer-label">Your Turn</span>
+                            <span className="timer-text">{timerSeconds}s</span>
+                            <div
+                                className={`timer-fill ${timerSeconds <= 5 ? 'danger' : timerSeconds <= 10 ? 'warning' : ''}`}
+                                style={{ width: `${(timerSeconds / timerMax) * 100}%` }}
+                            />
+                        </div>
+                    )}
 
                     <div className="mp-cards-arena">
                         {/* Your Card */}
@@ -476,36 +585,54 @@ function Multiplayer() {
                         <div className={`mp-game-card opponent-card ${roundResult ? 'revealed' : ''}`}>
                             <div className="card-label">{opponentName}'s Card</div>
                             {opponentCard && (
-                                <>
-                                    {roundResult && (
-                                        <div className="card-rarity" style={{ color: getRarityColor(opponentCard.rarity) }}>
-                                            {opponentCard.rarity?.toUpperCase()}
+                                opponentCard.id === 'hidden' ? (
+                                    /* Fully hidden - it's your turn to choose */
+                                    <div className="mystery-card">
+                                        <div className="mystery-icon">❓</div>
+                                        <h3 className="card-name">???</h3>
+                                        <div className="card-meta">Hidden until you choose</div>
+                                        <div className="card-stats">
+                                            {Object.entries(STAT_CONFIG).map(([stat, config]) => (
+                                                <div key={stat} className="stat-row">
+                                                    <span className="stat-label">{config.label}</span>
+                                                    <span className="stat-value">???</span>
+                                                </div>
+                                            ))}
                                         </div>
-                                    )}
-                                    <h3 className="card-name">{opponentCard.name}</h3>
-                                    <div className="card-meta">
-                                        {opponentCard.country} • {opponentCard.ipl_team}
                                     </div>
-                                    <div className="card-stats">
-                                        {Object.entries(STAT_CONFIG).map(([stat, config]) => (
-                                            <div
-                                                key={stat}
-                                                className={`stat-row ${roundResult?.selected_stat === stat ? 'selected' : ''}`}
-                                            >
-                                                <span className="stat-label">
-                                                    {config.label}
-                                                    {config.lowerBetter && ' ↓'}
-                                                </span>
-                                                <span className="stat-value">
-                                                    {roundResult
-                                                        ? formatStat(opponentCard[stat], stat)
-                                                        : '?'
-                                                    }
-                                                </span>
+                                ) : (
+                                    /* Visible - opponent's turn or result shown */
+                                    <>
+                                        {roundResult && (
+                                            <div className="card-rarity" style={{ color: getRarityColor(opponentCard.rarity) }}>
+                                                {opponentCard.rarity?.toUpperCase()}
                                             </div>
-                                        ))}
-                                    </div>
-                                </>
+                                        )}
+                                        <h3 className="card-name">{opponentCard.name}</h3>
+                                        <div className="card-meta">
+                                            {opponentCard.country} • {opponentCard.ipl_team}
+                                        </div>
+                                        <div className="card-stats">
+                                            {Object.entries(STAT_CONFIG).map(([stat, config]) => (
+                                                <div
+                                                    key={stat}
+                                                    className={`stat-row ${roundResult?.selected_stat === stat ? 'selected' : ''}`}
+                                                >
+                                                    <span className="stat-label">
+                                                        {config.label}
+                                                        {config.lowerBetter && ' ↓'}
+                                                    </span>
+                                                    <span className="stat-value">
+                                                        {roundResult
+                                                            ? formatStat(opponentCard[stat], stat)
+                                                            : '?'
+                                                        }
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </>
+                                )
                             )}
                         </div>
                     </div>
@@ -517,6 +644,25 @@ function Multiplayer() {
                     {myTurn && !roundResult && (
                         <div className="turn-indicator">
                             👆 Click a stat on your card to compare!
+                        </div>
+                    )}
+
+                    {/* Result Actions - Continue Button */}
+                    {showingResult && !waitingForOpponentContinue && (
+                        <div className="result-actions animate-pop">
+                            <div className={`result-badge ${roundResult?.winner === 'you' ? 'win' : roundResult?.winner === 'opponent' ? 'lose' : 'draw'}`}>
+                                {roundResult?.winner === 'you' ? '✅ Round Won!' : roundResult?.winner === 'opponent' ? '❌ Round Lost' : '🤝 Draw!'}
+                            </div>
+                            <button className="btn btn-primary btn-large" onClick={continueToNextRound}>
+                                Continue →
+                            </button>
+                        </div>
+                    )}
+
+                    {waitingForOpponentContinue && (
+                        <div className="waiting-continue">
+                            <div className="mp-waiting-spinner small"></div>
+                            <span>Waiting for opponent...</span>
                         </div>
                     )}
                 </div>

@@ -1,47 +1,70 @@
 /**
- * Login Page - User authentication form.
+ * Login Page - Clerk Authentication
  * 
  * Features:
- * - Email and password input
- * - Error handling
+ * - Clerk SignIn component for authentication
+ * - Automatic redirect after login
  * - Link to register page
- * - Redirect to home/game after login
+ * - Guest play option
  */
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { SignIn, useUser, useAuth } from '@clerk/clerk-react';
 import './Auth.css';
 
 function Login() {
     const navigate = useNavigate();
-    const { login, isAuthenticated } = useAuth();
-
-    // Form state
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
+    const { isSignedIn, isLoaded } = useUser();
+    const { getToken } = useAuth();
 
     // Redirect if already logged in
-    if (isAuthenticated) {
-        navigate('/');
-        return null;
-    }
+    useEffect(() => {
+        if (isLoaded && isSignedIn) {
+            // Sync with backend
+            syncWithBackend();
+        }
+    }, [isSignedIn, isLoaded]);
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setError('');
-        setLoading(true);
-
+    const syncWithBackend = async () => {
         try {
-            await login(email, password);
-            navigate('/');  // Redirect to home after login
-        } catch (err) {
-            setError(err.message || 'Login failed. Please try again.');
-        } finally {
-            setLoading(false);
+            const token = await getToken();
+            if (token) {
+                // Call our backend to sync user
+                const response = await fetch('http://localhost:8000/api/v1/auth/clerk', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    // Store our JWT for API calls
+                    localStorage.setItem('token', data.access_token);
+                    localStorage.setItem('user', JSON.stringify(data.user));
+                    navigate('/');
+                }
+            }
+        } catch (error) {
+            console.error('Backend sync error:', error);
+            // Still redirect, Clerk auth is valid
+            navigate('/');
         }
     };
+
+    if (!isLoaded) {
+        return (
+            <div className="auth-page">
+                <div className="auth-container">
+                    <div className="auth-header">
+                        <div className="auth-logo">🏏 Cricket Cards</div>
+                        <p className="auth-subtitle">Loading...</p>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="auth-page">
@@ -55,67 +78,36 @@ function Login() {
                     <p className="auth-subtitle">Login to continue your cricket journey</p>
                 </div>
 
-                {/* Error message */}
-                {error && (
-                    <div className="auth-error">
-                        <span className="error-icon">⚠️</span>
-                        {error}
-                    </div>
-                )}
-
-                {/* Login form */}
-                <form className="auth-form" onSubmit={handleSubmit}>
-                    <div className="form-group">
-                        <label htmlFor="email">Email</label>
-                        <input
-                            type="email"
-                            id="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="your@email.com"
-                            required
-                            autoComplete="email"
-                        />
-                    </div>
-
-                    <div className="form-group">
-                        <label htmlFor="password">Password</label>
-                        <input
-                            type="password"
-                            id="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="••••••••"
-                            required
-                            autoComplete="current-password"
-                            minLength={6}
-                        />
-                    </div>
-
-                    <button
-                        type="submit"
-                        className="auth-btn"
-                        disabled={loading}
-                    >
-                        {loading ? (
-                            <>
-                                <span className="spinner-small"></span>
-                                Logging in...
-                            </>
-                        ) : (
-                            'Login'
-                        )}
-                    </button>
-                </form>
-
-                {/* Register link */}
-                <div className="auth-footer">
-                    <p>
-                        Don't have an account?{' '}
-                        <Link to="/register" className="auth-link">
-                            Create one
-                        </Link>
-                    </p>
+                {/* Clerk SignIn Component */}
+                <div className="clerk-container">
+                    <SignIn
+                        routing="hash"
+                        signUpUrl="/register"
+                        afterSignInUrl="/"
+                        appearance={{
+                            elements: {
+                                rootBox: 'clerk-root',
+                                card: 'clerk-card',
+                                headerTitle: 'clerk-title',
+                                headerSubtitle: 'clerk-subtitle',
+                                formButtonPrimary: 'clerk-btn',
+                                formFieldInput: 'clerk-input',
+                                footerActionLink: 'clerk-link',
+                                dividerLine: 'clerk-divider',
+                                dividerText: 'clerk-divider-text',
+                                socialButtonsBlockButton: 'clerk-social-btn',
+                            },
+                            variables: {
+                                colorPrimary: '#22c55e',
+                                colorBackground: 'transparent',
+                                colorText: '#ffffff',
+                                colorTextSecondary: 'rgba(255, 255, 255, 0.7)',
+                                colorInputBackground: 'rgba(255, 255, 255, 0.1)',
+                                colorInputText: '#ffffff',
+                                borderRadius: '12px',
+                            }
+                        }}
+                    />
                 </div>
 
                 {/* Guest play option */}

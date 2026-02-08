@@ -1,4 +1,4 @@
-/* Game page styles */
+/* Game page styles - Enhanced with card animations and mobile responsiveness */
 
 .game {
     min-height: 100vh;
@@ -18,6 +18,20 @@
     backdrop-filter: blur(20px);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
+    position: relative;
+    overflow: hidden;
+}
+
+.game-header::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--primary), var(--secondary), var(--primary));
+    background-size: 200% 100%;
+    animation: shimmer 3s linear infinite;
 }
 
 .game-logo {
@@ -32,12 +46,17 @@
 
 .game-logo:hover {
     color: var(--primary);
+    transform: scale(1.02);
 }
 
 .game-score {
     display: flex;
     align-items: center;
     gap: 0.75rem;
+    padding: 0.5rem 1.25rem;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
 }
 
 .score-label {
@@ -48,12 +67,19 @@
 }
 
 .score-value {
-    font-size: 2rem;
+    font-size: 2.25rem;
     font-weight: 800;
     background: var(--gradient-gold);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
+    min-width: 60px;
+    text-align: center;
+    transition: transform 0.3s ease;
+}
+
+.score-value.changed {
+    animation: victory-burst 0.5s ease-out;
 }
 
 /* Main game area */
@@ -72,107 +98,154 @@
     align-items: stretch;
     gap: 3rem;
     flex-wrap: wrap;
+    perspective: 1000px;
 }
 
 /* Individual card */
 .cricket-card {
-    width: 320px;
+    width: 340px;
     background: var(--gradient-card);
     border: 2px solid var(--border-color);
     border-radius: var(--radius-xl);
     overflow: hidden;
     transition: all var(--transition-normal);
     position: relative;
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
 }
 
 .cricket-card.player-card {
-    animation: slide-in-left 0.6s ease-out;
+    animation: card-reveal 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 .cricket-card.cpu-card {
-    animation: slide-in-right 0.6s ease-out;
+    animation: card-reveal 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) 0.15s both;
 }
 
 .cricket-card.revealed {
     border-color: var(--primary);
-    box-shadow: var(--shadow-glow);
+    box-shadow: 0 0 30px var(--primary-glow), 0 20px 40px rgba(0, 0, 0, 0.3);
 }
 
 .cricket-card.hidden-card {
     border-color: var(--secondary);
+    box-shadow: 0 0 20px rgba(245, 158, 11, 0.2);
+}
+
+.cricket-card:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4), 0 0 30px var(--primary-glow);
+}
+
+/* Card shimmer effect */
+.cricket-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg,
+            transparent,
+            rgba(255, 255, 255, 0.03),
+            transparent);
+    transition: left 0.8s ease;
+    z-index: 10;
+    pointer-events: none;
+}
+
+.cricket-card:hover::before {
+    left: 100%;
 }
 
 /* Card header */
 .card-header {
-    padding: 1.5rem;
-    background: linear-gradient(135deg, rgba(34, 197, 94, 0.15) 0%, transparent 100%);
+    padding: 1.75rem 1.5rem;
+    background: linear-gradient(135deg, rgba(34, 197, 94, 0.12) 0%, rgba(34, 197, 94, 0.03) 100%);
     text-align: center;
     border-bottom: 1px solid var(--border-color);
+    position: relative;
+}
+
+.card-header::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 60%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--primary), transparent);
 }
 
 .card-header.cpu {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, transparent 100%);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.03) 100%);
+}
+
+.card-header.cpu::after {
+    background: linear-gradient(90deg, transparent, var(--secondary), transparent);
 }
 
 .card-label {
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.15em;
     color: var(--text-muted);
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
+    font-weight: 600;
 }
 
 .card-name {
-    font-size: 1.5rem;
+    font-size: 1.6rem;
     font-weight: 700;
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.5rem;
+    transition: color 0.3s ease;
 }
 
 .card-info {
     display: flex;
     justify-content: center;
-    gap: 1rem;
-    font-size: 0.875rem;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    font-size: 0.85rem;
     color: var(--text-secondary);
 }
 
 .card-role {
-    padding: 0.25rem 0.75rem;
-    background: rgba(255, 255, 255, 0.05);
+    padding: 0.3rem 0.75rem;
+    background: rgba(255, 255, 255, 0.06);
     border-radius: var(--radius-sm);
+    font-weight: 500;
 }
 
 .card-team {
-    padding: 0.25rem 0.75rem;
-    background: rgba(34, 197, 94, 0.15);
+    padding: 0.3rem 0.85rem;
+    background: rgba(34, 197, 94, 0.12);
     border-radius: var(--radius-sm);
     color: var(--primary);
-    font-weight: 500;
+    font-weight: 600;
+    border: 1px solid rgba(34, 197, 94, 0.2);
 }
 
 .card-rarity {
     font-size: 0.65rem;
     font-weight: 700;
-    letter-spacing: 0.15em;
-    margin-bottom: 0.5rem;
-    text-shadow: 0 0 10px currentColor;
+    letter-spacing: 0.2em;
+    margin-bottom: 0.75rem;
+    text-shadow: 0 0 15px currentColor;
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: var(--radius-sm);
 }
 
 /* Rarity glow effects */
 .cricket-card[style*="fbbf24"] {
-    animation: legendary-glow 2s ease-in-out infinite;
+    animation: rainbow-glow 2.5s ease-in-out infinite;
 }
 
-@keyframes legendary-glow {
-
-    0%,
-    100% {
-        box-shadow: 0 0 20px rgba(251, 191, 36, 0.3);
-    }
-
-    50% {
-        box-shadow: 0 0 40px rgba(251, 191, 36, 0.5);
-    }
+.cricket-card[style*="a855f7"] {
+    box-shadow: 0 0 25px rgba(168, 85, 247, 0.3);
 }
 
 /* Stats grid */
@@ -180,7 +253,7 @@
     padding: 1.5rem;
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 1rem;
+    gap: 0.75rem;
 }
 
 .stat-item {
@@ -191,33 +264,70 @@
     text-align: center;
     transition: all var(--transition-fast);
     cursor: pointer;
+    position: relative;
+    overflow: hidden;
+}
+
+.stat-item::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(34, 197, 94, 0.15), transparent);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.stat-item:hover:not(.disabled)::before {
+    opacity: 1;
 }
 
 .stat-item:hover:not(.disabled) {
-    background: rgba(34, 197, 94, 0.1);
     border-color: var(--primary);
-    transform: scale(1.02);
+    transform: scale(1.03);
+    box-shadow: 0 5px 20px rgba(34, 197, 94, 0.2);
 }
 
 .stat-item.selected {
-    background: rgba(34, 197, 94, 0.2);
+    background: rgba(34, 197, 94, 0.15);
     border-color: var(--primary);
-    box-shadow: 0 0 20px var(--primary-glow);
+    box-shadow: 0 0 25px var(--primary-glow);
+    animation: glow-pulse 1.5s ease-in-out infinite;
 }
 
 .stat-item.winner {
     border-color: var(--primary);
     background: rgba(34, 197, 94, 0.2);
+    animation: victory-burst 0.5s ease-out;
+}
+
+.stat-item.winner::after {
+    content: '✓';
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    color: var(--primary);
+    font-weight: bold;
+    font-size: 0.9rem;
 }
 
 .stat-item.loser {
     border-color: #ef4444;
-    background: rgba(239, 68, 68, 0.1);
+    background: rgba(239, 68, 68, 0.12);
+}
+
+.stat-item.loser::after {
+    content: '✗';
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    color: #ef4444;
+    font-weight: bold;
+    font-size: 0.9rem;
 }
 
 .stat-item.disabled {
     cursor: not-allowed;
-    opacity: 0.7;
+    opacity: 0.65;
 }
 
 .stat-name {
@@ -226,17 +336,24 @@
     letter-spacing: 0.05em;
     color: var(--text-muted);
     margin-bottom: 0.5rem;
+    font-weight: 600;
 }
 
 .stat-value {
-    font-size: 1.75rem;
+    font-size: 1.85rem;
     font-weight: 700;
     color: var(--text-primary);
+    transition: transform 0.3s ease;
+}
+
+.stat-item:hover:not(.disabled) .stat-value {
+    transform: scale(1.05);
 }
 
 .stat-hidden {
     font-size: 2rem;
     color: var(--secondary);
+    animation: pulse 1.5s ease-in-out infinite;
 }
 
 /* Hidden card overlay */
@@ -249,12 +366,12 @@
     align-items: center;
     justify-content: center;
     gap: 1rem;
-    backdrop-filter: blur(5px);
+    backdrop-filter: blur(8px);
 }
 
 .hidden-icon {
     font-size: 4rem;
-    animation: pulse-glow 2s ease-in-out infinite;
+    animation: pulse-glow 2s ease-in-out infinite, float 3s ease-in-out infinite;
 }
 
 .hidden-text {
@@ -262,42 +379,84 @@
     color: var(--text-secondary);
 }
 
+/* Mystery Card (Hidden CPU Card) */
+.mystery-icon {
+    font-size: 4rem;
+    margin: 0.5rem 0;
+    animation: float 3s ease-in-out infinite, pulse 2s ease-in-out infinite;
+    filter: drop-shadow(0 0 20px rgba(245, 158, 11, 0.4));
+}
+
+.mystery-name {
+    color: var(--text-muted) !important;
+    font-style: italic;
+}
+
+.mystery-text {
+    color: var(--text-muted);
+    font-style: italic;
+    font-size: 0.9rem;
+}
+
 /* VS indicator */
 .vs-indicator {
-    font-size: 2rem;
+    font-size: 2.25rem;
     font-weight: 800;
     color: var(--secondary);
-    text-shadow: 0 0 30px rgba(245, 158, 11, 0.5);
+    text-shadow: 0 0 40px rgba(245, 158, 11, 0.5);
     display: flex;
     align-items: center;
     justify-content: center;
-    min-width: 60px;
+    min-width: 70px;
+    animation: subtle-bounce 2s ease-in-out infinite;
+    position: relative;
+}
+
+.vs-indicator::before,
+.vs-indicator::after {
+    content: '';
+    position: absolute;
+    width: 40px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--secondary), transparent);
+}
+
+.vs-indicator::before {
+    left: -60px;
+}
+
+.vs-indicator::after {
+    right: -60px;
 }
 
 /* Game message */
 .game-message {
     text-align: center;
-    padding: 1.5rem;
+    padding: 1.75rem;
     background: var(--bg-glass);
     backdrop-filter: blur(20px);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
-    max-width: 600px;
+    max-width: 650px;
     margin: 0 auto;
+    animation: fade-in-up 0.5s ease-out;
 }
 
 .message-text {
-    font-size: 1.25rem;
+    font-size: 1.35rem;
     color: var(--text-primary);
-    margin-bottom: 1rem;
+    margin-bottom: 0;
+    font-weight: 500;
 }
 
 .message-text.win {
     color: var(--primary);
+    text-shadow: 0 0 20px var(--primary-glow);
 }
 
 .message-text.lose {
     color: #ef4444;
+    text-shadow: 0 0 20px rgba(239, 68, 68, 0.3);
 }
 
 /* Continue/Replay buttons */
@@ -305,7 +464,7 @@
     display: flex;
     gap: 1rem;
     justify-content: center;
-    margin-top: 1rem;
+    margin-top: 1.5rem;
 }
 
 /* Loading state */
@@ -321,19 +480,20 @@
 .loading-text {
     font-size: 1.25rem;
     color: var(--text-secondary);
+    animation: pulse 1.5s ease-in-out infinite;
 }
 
 /* Game over overlay */
 .game-over-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.85);
+    background: rgba(0, 0, 0, 0.9);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 100;
-    backdrop-filter: blur(10px);
-    animation: fadeIn 0.3s ease-out;
+    backdrop-filter: blur(15px);
+    animation: fadeIn 0.4s ease-out;
 }
 
 @keyframes fadeIn {
@@ -348,68 +508,94 @@
 
 .game-over-content {
     text-align: center;
-    padding: 3rem;
+    padding: 3.5rem;
     background: var(--gradient-card);
     border: 2px solid var(--border-color);
     border-radius: var(--radius-xl);
-    max-width: 450px;
-    animation: slide-up 0.5s ease-out;
+    max-width: 480px;
+    width: 90%;
+    animation: pop-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    position: relative;
+    overflow: hidden;
+}
+
+.game-over-content::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--primary), var(--secondary), var(--primary));
 }
 
 .game-over-icon {
-    font-size: 4rem;
+    font-size: 5rem;
     margin-bottom: 1.5rem;
+    animation: victory-burst 0.6s ease-out 0.3s both;
 }
 
 .game-over-title {
-    font-size: 2.5rem;
+    font-size: 2.75rem;
     font-weight: 800;
     margin-bottom: 0.5rem;
     color: #ef4444;
 }
 
 .game-over-score {
-    margin: 2rem 0;
+    margin: 2.5rem 0;
 }
 
 .final-score-label {
-    font-size: 0.875rem;
+    font-size: 0.9rem;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.15em;
     color: var(--text-muted);
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
 }
 
 .final-score-value {
-    font-size: 4rem;
+    font-size: 5rem;
     font-weight: 800;
     background: var(--gradient-gold);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
+    filter: drop-shadow(0 0 30px rgba(245, 158, 11, 0.5));
 }
 
 .game-over-message {
     color: var(--text-secondary);
-    margin-bottom: 2rem;
-    line-height: 1.6;
+    margin-bottom: 2.5rem;
+    line-height: 1.7;
+    font-size: 1.1rem;
 }
 
-/* Responsive */
+/* ============================================
+   RESPONSIVE STYLES
+   ============================================ */
+
+/* Tablet */
 @media (max-width: 900px) {
     .cards-container {
         flex-direction: column;
         align-items: center;
-        gap: 1rem;
+        gap: 1.5rem;
     }
 
     .vs-indicator {
         transform: rotate(90deg);
+        margin: 0.5rem 0;
+    }
+
+    .vs-indicator::before,
+    .vs-indicator::after {
+        display: none;
     }
 
     .cricket-card {
         width: 100%;
-        max-width: 360px;
+        max-width: 380px;
     }
 
     .game-header {
@@ -417,20 +603,219 @@
         gap: 1rem;
         text-align: center;
     }
+
+    .game-score {
+        width: 100%;
+        justify-content: center;
+    }
 }
 
-@media (max-width: 480px) {
-    .stats-grid {
-        grid-template-columns: repeat(2, 1fr);
-        gap: 0.75rem;
+/* Mobile */
+@media (max-width: 600px) {
+    .game {
         padding: 1rem;
     }
 
+    .game-header {
+        padding: 0.875rem 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .game-logo {
+        font-size: 1.4rem;
+    }
+
+    .score-value {
+        font-size: 1.75rem;
+    }
+
+    .cricket-card {
+        max-width: 100%;
+    }
+
+    .card-header {
+        padding: 1.25rem 1rem;
+    }
+
+    .card-name {
+        font-size: 1.35rem;
+    }
+
+    .card-info {
+        font-size: 0.8rem;
+        gap: 0.5rem;
+    }
+
+    .stats-grid {
+        padding: 1rem;
+        gap: 0.6rem;
+    }
+
     .stat-item {
-        padding: 0.75rem;
+        padding: 0.75rem 0.5rem;
     }
 
     .stat-value {
-        font-size: 1.25rem;
+        font-size: 1.4rem;
+    }
+
+    .stat-name {
+        font-size: 0.65rem;
+    }
+
+    .game-message {
+        padding: 1.25rem;
+    }
+
+    .message-text {
+        font-size: 1.1rem;
+    }
+
+    .game-over-content {
+        padding: 2rem 1.5rem;
+    }
+
+    .game-over-icon {
+        font-size: 4rem;
+    }
+
+    .game-over-title {
+        font-size: 2rem;
+    }
+
+    .final-score-value {
+        font-size: 3.5rem;
+    }
+
+    .game-actions {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .game-actions .btn {
+        width: 100%;
+    }
+}
+
+/* Small mobile */
+@media (max-width: 380px) {
+    .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.5rem;
+        padding: 0.75rem;
+    }
+
+    .stat-item {
+        padding: 0.6rem 0.35rem;
+    }
+
+    .stat-value {
+        font-size: 1.2rem;
+    }
+
+    .stat-name {
+        font-size: 0.6rem;
+    }
+
+    .card-name {
+        font-size: 1.2rem;
+    }
+}
+
+/* Landscape phone */
+@media (max-height: 600px) and (orientation: landscape) {
+    .game {
+        padding: 0.75rem;
+    }
+
+    .game-header {
+        margin-bottom: 1rem;
+        padding: 0.5rem 1rem;
+        flex-direction: row;
+    }
+
+    .cards-container {
+        flex-direction: row;
+        gap: 1rem;
+    }
+
+    .cricket-card {
+        width: calc(50% - 2rem);
+        max-width: 280px;
+    }
+
+    .card-header {
+        padding: 0.75rem;
+    }
+
+    .card-name {
+        font-size: 1.1rem;
+    }
+
+    .card-info {
+        font-size: 0.7rem;
+    }
+
+    .stats-grid {
+        padding: 0.75rem;
+        gap: 0.4rem;
+    }
+
+    .stat-item {
+        padding: 0.5rem;
+    }
+
+    .stat-value {
+        font-size: 1.1rem;
+    }
+
+    .vs-indicator {
+        font-size: 1.5rem;
+        min-width: 40px;
+        transform: none;
+    }
+
+    .game-message {
+        padding: 0.75rem;
+        max-width: 100%;
+    }
+
+    .message-text {
+        font-size: 1rem;
+        margin-bottom: 0;
+    }
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+
+    .cricket-card,
+    .stat-item,
+    .vs-indicator,
+    .hidden-icon {
+        animation: none;
+    }
+
+    .cricket-card.player-card,
+    .cricket-card.cpu-card {
+        animation: fade-in-up 0.3s ease-out;
+    }
+
+    .stat-item.selected,
+    .stat-item.winner {
+        animation: none;
+    }
+}
+
+/* Pulse animation for hidden stats */
+@keyframes pulse {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.5;
     }
 }

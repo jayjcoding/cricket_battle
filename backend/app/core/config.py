@@ -23,12 +23,20 @@ class Settings(BaseSettings):
     
     # CORS settings
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:3000"]
-    
+
+    # Security settings
+    secret_key: str = "your-super-secret-key-change-in-production"
+    access_token_expire_minutes: int = 10080
+        
     # Future: WebSocket settings
     websocket_enabled: bool = False
     
     # Future: Redis for session/cache
     redis_url: Optional[str] = None
+    
+    # Clerk authentication
+    clerk_publishable_key: Optional[str] = None
+    clerk_secret_key: Optional[str] = None
     
     class Config:
         env_file = ".env"

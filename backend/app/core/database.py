@@ -40,4 +40,6 @@ def get_db() -> Generator:
 
 def init_db() -> None:
     """Initialize database tables."""
+    # Import models to ensure they are registered with Base.metadata
+    from app import models  # noqa: F401
     Base.metadata.create_all(bind=engine)

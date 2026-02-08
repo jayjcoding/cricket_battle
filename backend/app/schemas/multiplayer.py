@@ -157,3 +157,13 @@ class Ping(WSMessage):
 class Pong(WSMessage):
     """Keep-alive pong response."""
     type: Literal["pong"] = "pong"
+
+
+class ReadyForNextRound(WSMessage):
+    """Player is ready for next round."""
+    type: Literal["ready_for_next_round"] = "ready_for_next_round"
+
+
+class WaitingForContinue(WSMessage):
+    """Server telling client to wait for opponent."""
+    type: Literal["waiting_for_continue"] = "waiting_for_continue"

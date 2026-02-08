@@ -10,6 +10,14 @@ python-jose[cryptography]>=3.3.0   # JWT token creation/verification
 passlib[bcrypt]>=1.7.4             # Password hashing with bcrypt
 python-multipart>=0.0.6            # Form data parsing (for OAuth2)
 email-validator>=2.0.0             # Email format validation
+bcrypt>=4.0.0                      # Better bcrypt support
+
+# Clerk authentication
+httpx>=0.25.0                      # Async HTTP client (for Clerk API)
+PyJWT>=2.8.0                       # JWT decoding for Clerk tokens
+
+# Database drivers
+psycopg2-binary>=2.9.0             # PostgreSQL driver (for production)
 
 # Future dependencies (uncomment when needed)
 # redis>=5.0.0
